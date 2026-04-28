@@ -1,149 +1,204 @@
-# Silver_Screen Analytics - Project
+# 🎬 Silver Screen Analytics — dbt Pipeline
 
-📊 Project Overview
+A production-grade data transformation pipeline built with **dbt Core + Snowflake** for a chain of movie theaters in New Jersey. The pipeline consolidates ticket sales from three locations with movie catalog data and rental invoices to produce a unified monthly performance report.
 
-This data analytics project processes and analyzes data from a film distribution company to provide insights into financial performance, film profitability, and operational efficiency by location.
+---
 
-The sources:  Information about movies released in 2024 and rented out by “Silver Screen”.
-- movie_catalogue
-  
-  Column Name          Description                                       Example
-  movie_id             Unique identifier for each movie,                 2024_PIX_001_100
-                       often composed of a combination of studio,
-                       year, and a unique code.
+## 📋 Business Problem
 
-  movie_title          The title of the movie.                           Inside Out 2
+> *"Did it pay off to show this film last month in New Jersey?"*
 
-  release_date         The official release date of the movie in         
-                       YYYY-MM-DD format.                                2024-06-14
+Silver Screen management needed a single source of truth to answer:
+- Which films generate the most revenue per location?
+- How do rental costs compare against ticket sales revenue?
+- What is the net profitability of each movie per month?
 
-  genre                The genre of the movie, describing the type 
-                       of content.                                       Animation
+---
 
-  country              The country where the movie was produced.         USA
+## 🛠️ Tech Stack
 
-  studio               The production studio responsible for             Pixar
-                       making the movie.                                 
+| Tool | Role |
+|---|---|
+| **Snowflake** | Cloud data warehouse |
+| **dbt Cloud** | Transformation orchestration |
+| **SQL** | Data modeling & business logic |
+| **draw.io** | Pipeline lineage documentation |
 
-  budget               The production budget of the movie,               $200,000,000
-                       typically in dollars.                             
+---
 
-  director             The director of the movie.                        Pete Docter
+## 🏗️ Architecture — Medallion (3 Layers)
 
-  rating               The movie’s age rating, describing the            PG
-                       appropriate audience (e.g., PG, R).              
+```
+sources.yml
+    │
+    ▼
+┌──────────────────────────────────────┐
+│  STAGING (materialized as views)     │
+│  stg_movie_catalogue                 │
+│  stg_invoices                        │
+│  stg_nj001 · stg_nj002 · stg_nj003  │
+└────────────────────┬─────────────────┘
+                     │
+                     ▼
+┌──────────────────────────────────────┐
+│  INTERMEDIATE (materialized as tables)│
+│  int_movies_cleaned                  │
+│  int_unified_ticket_sales            │  ← unifies 3 locations
+│  int_monthly_rental_costs            │
+└────────────────────┬─────────────────┘
+                     │
+                     ▼
+┌──────────────────────────────────────┐
+│  MARTS (materialized as tables)      │
+│  fct_movie_performance_monthly       │  ← final delivery table
+└──────────────────────────────────────┘
+```
 
-  minutes              The runtime of the movie in minutes.              100
+![Transformation Modeling](./docs/transformation_modeling.png)
 
+---
 
-- invoices:  The invoices issued for showing a specific movie at various theater locations during different months
+## 📊 Final Table: `fct_movie_performance_monthly`
 
-  Column Name          Description                                        Example
-  movie_id             A unique identifier for each movie,                2024_PIX_001_100
-                       typically consisting of the studio,
-                       year, and a unique movie code.                     
+| Column | Description |
+|---|---|
+| `movie_id` | Unique film identifier |
+| `movie_title` | Official film title |
+| `genre` | Film genre (Animation, Action, etc.) |
+| `studio` | Production studio |
+| `month` | Exhibition month (YYYY-MM-01) |
+| `location` | Theater location (NJ_001 / NJ_002 / NJ_003) |
+| `rental_cost` | Monthly rental cost paid to studio |
+| `tickets_sold` | Total tickets sold at that location |
+| `revenue` | Total ticket revenue |
+| `net_profit` | revenue − rental_cost |
 
-  invoice_id           A unique identifier for each invoice issued        2024-06-01_NJ_001_851
-                       for a specific movie at a specific location
-                       during a particular month.                         
+**Granularity:** one row per `movie_id × month × location`
 
-  month                The month in which the invoice was issued,         2024-06-01
-                       in the format YYYY-MM-DD.                          
+---
 
-  location_id          The identifier of the movie theater location,      NJ_001
-                       which is where the movie was shown.                
+## 🔑 Key Transformations
 
-  Studio               The production studio responsible for the movie,   Pixar
-                       such as Pixar, Marvel Studios, etc.                
+### Unifying 3 locations with different formats
 
-  Release Date         The official release date of the movie,            2024-06-14
-                       when it was first available to the public
-                       in theaters.                                       
+The most complex challenge: each location delivered data in a completely different structure.
 
-  Weekly price         The weekly price charged for showing               100000
-                       the movie at the specific location.               
+| Location | Format | Challenge |
+|---|---|---|
+| NJ_001 | Individual transactions | Aggregate by month + movie |
+| NJ_002 | Daily aggregates | Re-aggregate to monthly |
+| NJ_003 | Multi-product transactions | Filter tickets only, extract movie_id from `details` |
 
-  Total_invoice_sum    The total sum of the invoice for the week,         400000
-                       typically calculated as the weekly price
-                       multiplied by the number of weeks or total shows.  
+All three are unified via `UNION ALL` in `int_unified_ticket_sales`.
 
+### Budget & cost cleaning
 
-- nj_001  Information on all transactions
-  
-  Column Name          Description                                        Example
-  timestamp            The date and time the transaction occurred,        2024-05-07
-                       formatted as YYYY-MM-DD.                           
+Raw budget fields contain currency symbols and commas (e.g. `$200,000,000`):
+```sql
+cast(
+  nullif(replace(replace(budget, '$', ''), ',', ''), '') as numeric
+) as budget_dollars
+```
 
-  transaction_id       A unique alphanumeric identifier assigned          8INcKAEyOcGrV8dw6dBk
-                       to each transaction. This ensures each
-                       transaction is uniquely identified.                
- 
-  movie_id             A unique identifier for the movie being viewed     2024_20C_014_130
-                       in the transaction, usually tied to the movie's
-                       ID.                                                
+### Rental cost categorization
 
-  ticket_amount        The number of tickets purchased in this            4
-                       particular transaction.                            
+```sql
+case
+  when total_rental_cost > 200000  then 'High Cost Rental'
+  when total_rental_cost >= 50000  then 'Medium Cost Rental'
+  else                                  'Low Cost Rental'
+end as cost_category
+```
 
-  price                The price per ticket for the transaction.          8
-                       This is the cost of a single ticket.               
+---
 
-  transaction_         The total amount of money spent in the             32
-  total                transaction, calculated as ticket_amount
-                       * price.                                           
+## ✅ Data Quality & Testing
 
-  is_discounted        A boolean value indicating whether the             TRUE
-                       transaction involved a discounted ticket.
-                       TRUE for discounted, FALSE for full price.         
+Tests are defined in `schema.yml` and run automatically with `dbt build`:
 
-  is_3D                A boolean value indicating whether the movie       FALSE
-                       shown was in 3D. TRUE if the movie was in 3D,
-                       FALSE if not.
+| Test | Column | Type |
+|---|---|---|
+| `not_null` | movie_id, movie_title, month, location | Generic |
+| `unique` | movie_id | Generic |
+| `not_negative` | rental_cost, tickets_sold, revenue | **Custom** |
 
-- nj_002:  Daily sales information
+### Custom singular test
 
-  Column Name          Description                                        Example
-  date                 The date of the ticket sales transaction,          2024-05-01
-                       formatted as YYYY-MM-DD. This represents
-                       the day for which ticket sales are recorded.       
+```sql
+-- tests/not_negative.sql
+SELECT *
+FROM {{ ref('fct_movie_performance_monthly') }}
+WHERE rental_cost < 0
+```
 
-   movie_id            A unique identifier for the movie being sold,      2024_20C_014_130
-                       typically tied to a movie's ID.                    
+If any row fails, `dbt build` halts automatically — preventing corrupt data from reaching stakeholders.
 
-   ticket_amount     The number of tickets sold on the given day.       141
+---
 
-   ticket_price      The price per ticket sold on that particular day.  18
+## 📁 Project Structure
 
-   total_earned      The total revenue earned from ticket sales on      2538
-                     the specified date, calculated as ticket_amount
-                     * ticket_price.                                    
+```
+silver-screen-analytics/
+├── models/
+│   ├── staging/
+│   │   ├── stg_movie_catalogue.sql
+│   │   ├── stg_invoices.sql
+│   │   ├── stg_nj001.sql
+│   │   ├── stg_nj002.sql
+│   │   └── stg_nj003.sql
+│   ├── intermediate/
+│   │   ├── int_movies_cleaned.sql
+│   │   ├── int_unified_ticket_sales.sql
+│   │   └── int_monthly_rental_costs.sql
+│   └── marts/
+│       └── fct_movie_performance_monthly.sql
+├── tests/
+│   └── not_negative.sql
+├── docs/
+│   └── transformation_modeling.png
+├── sources.yml
+├── schema.yml
+├── dbt_project.yml
+└── README.md
+```
 
+---
 
-- nj_003:  tracks individual purchases, covering various product types such as tickets, snacks, and drinks.  
+## ⚙️ How to Run
 
-  Column Name         Description                                        Example
-  timestamp           The date and time when the transaction occurred,   2024-05-01
-                      formatted as YYYY-MM-DD.                           
+```bash
+# Install dbt with Snowflake adapter
+pip install dbt-snowflake
 
-  transaction_id      A unique alphanumeric identifier assigned to       D4H59JEWT2D7DSIHVET7
-                      each transaction, ensuring that each transaction
-                      can be uniquely identified.                        
+# Test connection
+dbt debug
 
-   product_type       The type of product involved in the transaction,   drinks
-                      which could be a ticket, drink, snack, etc.        
+# Run all models
+dbt run
 
-   details            For tickets, this indicates the movie being        2024_20C_014_130 (for tickets)
-                      viewed, represented by the movie_id. For other
-                      products, it remains empty or unspecified.         
+# Run models + tests
+dbt build
+```
 
-   amount             The quantity of the product purchased in           2
-                      the transaction.                                   
+> **Note:** Requires a Snowflake account and a configured `profiles.yml`.  
+> Never commit credential files (`*.json`, `profiles.yml`) to the repository.
 
-   price              The price per unit of the product sold.            9
-                      This is the cost of one item, whether it's a
-                      ticket, drink, or snack.
+---
 
-   total_value        The total amount spent in the transaction,         18
-                      calculated as amount * price.
+## 📦 Data Sources
+
+| Source | Description | Rows |
+|---|---|---|
+| `movie_catalogue` | 2024 films rented by Silver Screen | 22 |
+| `invoices` | Monthly rental invoices per location | 159 |
+| `nj_001` | Individual transactions — Location 1 | 112,323 |
+| `nj_002` | Daily sales aggregates — Location 2 | 1,478 |
+| `nj_003` | Multi-product transactions — Location 3 | 212,250 |
+
+---
+
+## 🔒 Security Note
+
+Credential files (Google/Snowflake service account keys) are excluded via `.gitignore` and must never be committed to version control.
   
                                         
