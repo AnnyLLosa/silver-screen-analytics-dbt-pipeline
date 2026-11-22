@@ -1,6 +1,6 @@
 # 🎬 Silver Screen Analytics — dbt Pipeline
 
-A production-grade data transformation pipeline built with **dbt Core + Snowflake** for a chain of movie theaters in New Jersey. The pipeline consolidates ticket sales from three locations with movie catalog data and rental invoices to produce a unified monthly performance report.
+A data transformation pipeline built with **dbt Core + Snowflake** for a chain of movie theaters in New Jersey. The pipeline consolidates ticket sales from three locations with movie catalog data and rental invoices to produce a unified monthly performance report.
 
 ---
 
@@ -11,14 +11,14 @@ A production-grade data transformation pipeline built with **dbt Core + Snowflak
 Silver Screen management needed a single source of truth to answer:
 - Which films generate the most revenue per location?
 - How do rental costs compare against ticket sales revenue?
-- What is the net profitability of each movie per month?
+- What is the net profitability of (`revenue - rental_cost`) each movie per month?
 
 ---
 
 ## 🛠️ Tech Stack
 
 | Tool | Role |
-|---|---|
+| :---| :---|
 | **Snowflake** | Cloud data warehouse |
 | **dbt Cloud** | Transformation orchestration |
 | **SQL** | Data modeling & business logic |
@@ -60,6 +60,8 @@ sources.yml
 
 ## 📊 Final Table: `fct_movie_performance_monthly`
 
+Granularity: One row per movie_id × month × locationNet profitability
+
 | Column | Description |
 |---|---|
 | `movie_id` | Unique film identifier |
@@ -71,36 +73,36 @@ sources.yml
 | `rental_cost` | Monthly rental cost paid to studio |
 | `tickets_sold` | Total tickets sold at that location |
 | `revenue` | Total ticket revenue |
-| `net_profit` | revenue − rental_cost |
-
-**Granularity:** one row per `movie_id × month × location`
+| `net_profit` | Net profitability (revenue − rental_cost)|
 
 ---
 
 ## 🔑 Key Transformations
 
-### Unifying 3 locations with different formats
+### 1. Unifying 3 locations with different formats
 
-The most complex challenge: each location delivered data in a completely different structure.
+Each location delivered sales data in a different structure.
 
-| Location | Format | Challenge |
+| Location | Source Format | Transformation Challenge |
 |---|---|---|
 | NJ_001 | Individual transactions | Aggregate by month + movie |
-| NJ_002 | Daily aggregates | Re-aggregate to monthly |
-| NJ_003 | Multi-product transactions | Filter tickets only, extract movie_id from `details` |
+| NJ_002 | Daily aggregates | Re-aggregate to monthly grai |
+| NJ_003 | Multi-product transactions | Filter tickets only and extract movie_id from `details` |
 
-All three are unified via `UNION ALL` in `int_unified_ticket_sales`.
+All three are standardized and combined via `UNION ALL` in `int_unified_ticket_sales`.
 
-### Budget & cost cleaning
+### 2. Budget & cost cleaning
 
-Raw budget fields contain currency symbols and commas (e.g. `$200,000,000`):
+Raw budget and cost fields contain currency symbols and commas (e.g., `$200,000,000`)are cleaned and cast to numeric values:
+
 ```sql
 cast(
   nullif(replace(replace(budget, '$', ''), ',', ''), '') as numeric
 ) as budget_dollars
 ```
 
-### Rental cost categorization
+### 3. Rental cost categorization
+Monthly rental costs are classified into tiers for reporting:
 
 ```sql
 case
@@ -114,21 +116,24 @@ end as cost_category
 
 ## ✅ Data Quality & Testing
 
-Tests are defined in `schema.yml` and run automatically with `dbt build`:
+Data quality checks are configured in schema.yml and singular tests in tests/, running automatically with dbt build:
 
 | Test | Column | Type |
 |---|---|---|
 | `not_null` | movie_id, movie_title, month, location | Generic |
-| `unique` | movie_id | Generic |
-| `not_negative` | rental_cost, tickets_sold, revenue | **Custom** |
+| `unique` | Unique film identifier in catalog / composite grain check in marts | Generic / Schema |
+| `not_negative` | rental_cost, tickets_sold, revenue | **Custom singular test** |
 
 ### Custom singular test
+Example singular test (tests/not_negative.sql):
 
 ```sql
 -- tests/not_negative.sql
 SELECT *
 FROM {{ ref('fct_movie_performance_monthly') }}
 WHERE rental_cost < 0
+or tickets_sold < 0
+   or revenue < 0 
 ```
 
 If any row fails, `dbt build` halts automatically — preventing corrupt data from reaching stakeholders.
@@ -164,6 +169,18 @@ silver-screen-analytics/
 
 ---
 
+## 📦 Data Sources
+
+| Source | Description | Rows |
+|---|---|---|
+| `movie_catalogue` | 2024 films rented by Silver Screen | 22 |
+| `invoices` | Monthly rental invoices per location | 159 |
+| `nj_001` | Individual transactions — Location 1 | 112,323 |
+| `nj_002` | Daily sales aggregates — Location 2 | 1,478 |
+| `nj_003` | Multi-product transactions — Location 3 | 212,250 |
+
+---
+
 ## ⚙️ How to Run
 
 ```bash
@@ -180,25 +197,12 @@ dbt run
 dbt build
 ```
 
-> **Note:** Requires a Snowflake account and a configured `profiles.yml`.  
-> Never commit credential files (`*.json`, `profiles.yml`) to the repository.
-
 ---
 
-## 📦 Data Sources
-
-| Source | Description | Rows |
-|---|---|---|
-| `movie_catalogue` | 2024 films rented by Silver Screen | 22 |
-| `invoices` | Monthly rental invoices per location | 159 |
-| `nj_001` | Individual transactions — Location 1 | 112,323 |
-| `nj_002` | Daily sales aggregates — Location 2 | 1,478 |
-| `nj_003` | Multi-product transactions — Location 3 | 212,250 |
-
----
+Note: Requires a Snowflake account and a local profiles.yml configuration.
 
 ## 🔒 Security Note
 
-Credential files (Google/Snowflake service account keys) are excluded via `.gitignore` and must never be committed to version control.
+Credential files (*.json, profiles.yml, .env) are excluded via .gitignore and must never be committed to version control.
   
                                         
