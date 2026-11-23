@@ -1,8 +1,10 @@
 # 🎬 Silver Screen Analytics — dbt Pipeline
 
+---
+
 ## 📖 Project Overview
 
-For a 
+For 
 ---
 
 ## 📋 Business Problem
