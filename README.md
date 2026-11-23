@@ -4,7 +4,8 @@
 
 ## 📖 Project Overview
 
-For a major entertainment company, I was tasked with analyzing the performance of three newly acquired movie theaters in **New Jersey**, which operate under the **Silver Screen** brand. The company wanted to determine the profitability of each theater by comparing monthly film rental costs against ticket sales revenue. As a Business Intelligence (BI) Analyst, I developed a data transformation workflow using **dbt Core** and **Snowflake**. In this process, I consolidated ticket sales information from the theaters and integrated it with data from the film catalog and rental invoices to generate a unified monthly performance report.
+For a major entertainment company, I was tasked with analyzing the performance of three newly acquired movie theaters in **New Jersey**, which operate under the **Silver Screen** brand. The company wanted to determine the profitability of each theater by comparing monthly film rental costs against ticket sales revenue. 
+As a Business Intelligence (BI) Analyst, I developed a data transformation workflow using **dbt Core** and **Snowflake**. In this process, I consolidated ticket sales information from the theaters and integrated it with data from the film catalog and rental invoices to generate a unified monthly performance report.
 
 ---
 
