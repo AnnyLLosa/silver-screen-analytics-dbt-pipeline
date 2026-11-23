@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: silver_screen_09_2025
+    database: SILVERSCREEN_DB
+    schema: PUBLIC
+    tables:
+      - name: movie_catalogue
+        description: "Catalog of films released in 2024 for rent on Silver Screen"
+      - name: invoices
+        description: "Invoices issued for the exhibition of films in different theaters"
+      - name: nj_001
+        description: "Detailed transactions for location NJ_001"
+      - name: nj_002
+        description: "Aggregate daily sales for location NJ_002"
+      - name: nj_003
+        description: "Transactions for location NJ_003 (includes multiple products)"

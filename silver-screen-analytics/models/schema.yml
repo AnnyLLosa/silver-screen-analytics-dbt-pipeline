@@ -1,0 +1,119 @@
+version: 2
+
+models:
+
+  # ---------- STAGING ----------
+  - name: stg_movie_catalogue
+    description: "Movie catalogue with trimmed text, typed dates/numbers and cleaned budget."
+    columns:
+      - name: movie_id
+        description: "Unique identifier of the film"
+        data_tests:
+          - not_null
+          - unique
+
+  - name: stg_invoices
+    description: "Rental invoices issued by studios, one row per invoice."
+    columns:
+      - name: invoice_id
+        data_tests:
+          - not_null
+      - name: movie_id
+        data_tests:
+          - not_null
+      - name: rental_cost
+        description: "Raw rental cost. Negative values only raise a warning here; they are corrected downstream."
+        data_tests:
+          - not_negative:
+              config:
+                severity: warn
+
+  - name: stg_nj001
+    description: "Individual ticket transactions of NJ_001."
+  - name: stg_nj002
+    description: "Daily sales aggregates of NJ_002."
+  - name: stg_nj003
+    description: "Multi-product transactions of NJ_003."
+
+  # ---------- INTERMEDIATE ----------
+  - name: int_movies_cleaned
+    description: "Standardized movie catalogue (defaults, special characters, duration validation)."
+    columns:
+      - name: movie_id
+        data_tests:
+          - not_null
+          - unique
+      - name: movie_title
+        data_tests:
+          - not_null
+
+  - name: int_unified_ticket_sales
+    description: "Ticket sales of the 3 theaters at monthly grain."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [month, movie_id, location]
+    columns:
+      - name: tickets_sold
+        data_tests:
+          - not_negative
+      - name: revenue
+        data_tests:
+          - not_negative
+
+  - name: int_monthly_rental_costs
+    description: "Rental costs aggregated by month, movie and location."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [rental_month, movie_id, location]
+    columns:
+      - name: total_rental_cost
+        data_tests:
+          - not_negative
+
+  # ---------- MARTS ----------
+  - name: fct_movie_performance_monthly
+    description: "Monthly performance of each film in all locations. Grain: movie_id x month x location."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [movie_id, month, location]
+    columns:
+      - name: movie_id
+        description: "Unique identifier of the film"
+        data_tests:
+          - not_null
+      - name: movie_title
+        description: "Official title of the film (NULL means the movie_id is missing from the catalogue)"
+        data_tests:
+          - not_null
+      - name: genre
+        description: "Type of film story and style"
+      - name: studio
+        description: "Company that created the film"
+      - name: month
+        description: "Month of film exhibition (first day of the month)"
+        data_tests:
+          - not_null
+      - name: location
+        description: "Theater location where the film was shown"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["NJ_001", "NJ_002", "NJ_003"]
+      - name: rental_cost
+        description: "Cost to rent the film for exhibition"
+        data_tests:
+          - not_negative
+      - name: tickets_sold
+        description: "Number of tickets purchased"
+        data_tests:
+          - not_negative
+      - name: revenue
+        description: "Total money earned from tickets"
+        data_tests:
+          - not_negative
+      - name: net_profit
+        description: "Earnings after subtracting rental costs (revenue - rental_cost)"
