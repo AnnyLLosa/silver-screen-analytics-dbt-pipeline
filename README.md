@@ -29,9 +29,9 @@ Silver Screen management needed a single source of truth to answer:
 ## 🏗️ Architecture — Medallion (3 Layers)
 
 ```
-sources.yml
-    │
-    ▼
+               sources.yml
+                     │
+                     ▼
 ┌──────────────────────────────────────┐
 │  STAGING (materialized as views)     │
 │  stg_movie_catalogue                 │
