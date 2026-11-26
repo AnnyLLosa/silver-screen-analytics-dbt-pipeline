@@ -30,27 +30,28 @@ Management needed a single source of truth to answer:
                models/sources.yml
                      │
                      ▼
-┌──────────────────────────────────────┐
-│  STAGING (views)                     │
-│  stg_movie_catalogue                 │
-│  stg_invoices                        │
-│  stg_nj001 · stg_nj002 · stg_nj003   │
-└────────────────────┬─────────────────┘
+┌─────────────────────────────────────────┐
+│  STAGING (views)                        │
+│  stg_movie_catalogue                    │
+│  stg_invoices                           │
+│  stg_nj001 · stg_nj002 · stg_nj003      │
+└────────────────────┬────────────────────┘
                      ▼
-┌──────────────────────────────────────┐
-│  INTERMEDIATE (tables)               │
-│  int_movies_cleaned                  │
-│  int_unified_ticket_sales            │  ← unifies 3 locations
-│  int_monthly_rental_costs            │
-└────────────────────┬─────────────────┘
+┌─────────────────────────────────────────┐
+│  INTERMEDIATE (tables)                  │
+│  int_movies_cleaned                     │
+│  int_unified_ticket_sales               │   ← unifies 3 locations
+│  int_monthly_rental_costs               │
+└────────────────────┬────────────────────┘
                      ▼
-┌──────────────────────────────────────┐
-│  MARTS (tables)                      │
-│  fct_movie_performance_monthly       │  ← final delivery table
-└──────────────────────────────────────┘
+┌─────────────────────────────────────────┐
+│  MARTS (tables)                         │
+│  fct_movie_performance_monthly          │  ← final delivery table
+└─────────────────────────────────────────┘
 ```
 
 ![Transformation Modeling](./docs/transformation_modeling.png)
+Transformation flow: sources → staging → intermediate → mart (editable source: docs/transformation_modeling.drawio). The exact model dependencies, generated from the dbt manifest, are in docs/model_lineage.png.
 
 **Layer responsibilities**
 - **Staging:** one model per source. Only trimming, renaming, type casting and money-format cleaning. No business rules.
@@ -73,6 +74,10 @@ Management needed a single source of truth to answer:
 | `tickets_sold` | Total tickets sold at that location |
 | `revenue` | Total ticket revenue |
 | `net_profit` | Net profitability (`revenue − rental_cost`) |
+
+## 📌 Project Status
+
+This pipeline was originally built and run on Snowflake and dbt trial accounts. Those cloud environments are no longer active, so the repository contains the code, tests and documentation, but not the raw data or query results.
 
 ## 🔑 Key Transformations
 
