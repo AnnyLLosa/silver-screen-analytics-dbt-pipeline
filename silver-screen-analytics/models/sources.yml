@@ -3,7 +3,7 @@ version: 2
 sources:
   - name: silver_screen_09_2025
     database: SILVERSCREEN_DB
-    schema: PUBLIC
+    schema: RAW
     tables:
       - name: movie_catalogue
         description: "Catalog of films released in 2024 for rent on Silver Screen"
