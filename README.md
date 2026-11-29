@@ -20,7 +20,7 @@ Management needed a single source of truth to answer:
 | Tool | Role |
 | :--- | :--- |
 | **Snowflake** | Cloud data warehouse |
-| **dbt Core** (≥ 1.10.5) | Transformation, testing and lineage |
+| **dbt Cloud** (≥ 1.10.5) | Transformation, testing and lineage |
 | **SQL / Jinja** | Data modeling, business logic, reusable macros |
 | **draw.io** | Pipeline lineage documentation |
 
@@ -54,7 +54,7 @@ Management needed a single source of truth to answer:
 Transformation flow: sources → staging → intermediate → mart (editable source: docs/transformation_modeling.drawio). The exact model dependencies, generated from the dbt manifest, are in docs/model_lineage.png.
 
 **Layer responsibilities**
-- **Staging:** one model per source. Only trimming, renaming, type casting and money-format cleaning. No business rules.
+- **Staging:** one model per source. Only trimming, renaming, type casting, and money-format cleaning. No business rules.
 - **Intermediate:** business rules (defaults, validation, unification, aggregation).
 - **Marts:** the final table consumed by analysts and BI tools.
 
@@ -75,10 +75,6 @@ Transformation flow: sources → staging → intermediate → mart (editable sou
 | `revenue` | Total ticket revenue |
 | `net_profit` | Net profitability (`revenue − rental_cost`) |
 
-## 📌 Project Status
-
-This pipeline was originally built and run on Snowflake and dbt trial accounts. Those cloud environments are no longer active, so the repository contains the code, tests and documentation, but not the raw data or query results.
-
 ## 🔑 Key Transformations
 
 ### 1. Unifying 3 locations with different formats
@@ -93,7 +89,7 @@ All three are standardized and combined with `UNION ALL` in `int_unified_ticket_
 
 ### 2. Money cleaning with a reusable macro
 
-Raw amounts can contain currency symbols and commas (e.g. `$200,000,000`). The `clean_money` macro (`macros/clean_money.sql`) converts them to numeric values and is reused for budgets, rental costs and sales amounts:
+Raw amounts can contain currency symbols and commas (e.g., `$200,000,000`). The `clean_money` macro (`macros/clean_money.sql`) converts them to numeric values and is reused for budgets, rental costs, and sales amounts:
 
 ```sql
 {{ clean_money('budget') }} as budget_dollars
@@ -192,8 +188,8 @@ dbt debug
 dbt build
 ```
 
-> Requires a Snowflake account with the raw tables loaded in `SILVERSCREEN_DB.PUBLIC`. The `profiles.yml` lives outside the repository.
+> Requires a Snowflake account with the raw tables loaded in `SILVERSCREEN_DB.RAW`. The `profiles.yml` lives outside the repository.
 
 ## 🔒 Security Note
 
-Credential files (`profiles.yml`, `.env`, `*.json`) are excluded via `.gitignore` and must never be committed.
+Credential files (`profiles.yml`, `.env`, `*.json`) are excluded via `.gitignore` and must never be committed.dbt Cloud stores the Snowflake credentials in the platform, not in this repository.
